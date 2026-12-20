@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import uuid
 
 from bridge_common import (Replies, clip, emit, is_secret_path, mentions_secret, on_signals, read_request,
@@ -84,6 +85,15 @@ def deny_rules(patterns):
             rules.append("%s(**/%s)" % (tool, rest))
             rules.append("%s(//**/%s)" % (tool, rest))
     return rules
+
+
+# The work folder can be a repository you cloned. Its .claude settings could allow commands
+# without asking, or run hooks, and its .mcp.json could start servers: only your own settings
+# (user) are read, only Pawmpt's approval server is started, and the permission mode is the one
+# that asks, whatever a settings file says.
+LOCKED_FLAGS = ["--setting-sources", "user", "--strict-mcp-config", "--permission-mode", "default"]
+TOO_OLD = ("This Claude Code is too old to keep a folder's own settings from skipping your approval. "
+           "Update it (claude update), or pick another agent in Settings › Agent.")
 
 
 def describe(tool, given):
@@ -187,7 +197,7 @@ def main():
         try:
             proc = spawn(["claude", "-p", "--output-format", "stream-json", "--verbose",
                           "--permission-prompt-tool", "mcp__pawmpt__approval", "--mcp-config", config,
-                          "--settings", settings],
+                          "--settings", settings] + LOCKED_FLAGS,
                          cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                          text=True, bufsize=1)
         except FileNotFoundError:
@@ -234,8 +244,13 @@ def main():
                     if event.get("is_error") and not said:
                         last_error.append(str(event.get("result") or event.get("subtype") or "Claude Code stopped with an error.")[:800])
 
+        unknown_flag = []
+
         def stderr_reader():
             for line in proc.stderr:
+                # an older Claude Code refuses one of the flags above, and nothing runs
+                if "unknown option" in line and any(f in line for f in LOCKED_FLAGS if f.startswith("--")):
+                    unknown_flag.append(True)
                 sys.stderr.write(line[:2000])
                 sys.stderr.flush()
 
@@ -267,7 +282,10 @@ def main():
                 event.set()
             code = proc.wait()
             reader.join(timeout=2)
-            if last_error:
+            time.sleep(0.05)
+            if unknown_flag:
+                emit({"pawmpt": "error", "text": TOO_OLD})
+            elif last_error:
                 emit({"pawmpt": "error", "text": last_error[0]})
             elif denied and not said:
                 emit({"pawmpt": "text", "text": "Stopped: you denied " + ", ".join(dict.fromkeys(denied)) + "."})

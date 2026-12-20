@@ -37,5 +37,26 @@ ok(["build", "plan", "general", "explore"].every((a) => config.includes(a + ": {
 const bridgeSrc = fs.readFileSync(path.join(tools, "opencode_bridge.py"), "utf8");
 ok(/action in \("grep", "lsp"\)/.test(bridgeSrc) && bridgeSrc.includes("search_reaches_secret("), "opencode bridge: decides a search by the folder");
 ok(bridgeSrc.includes("family") && bridgeSrc.includes("parentID"), "opencode bridge: answers the agents a run starts");
+// Claude Code: the work folder's own settings, hooks and MCP servers are kept out, and the mode is
+// the one that asks; a Claude Code without those flags isn't run at all
+const fake = (old) => {
+    const bin = fs.mkdtempSync(path.join(os.tmpdir(), "pawmpt-claude-"));
+    const argsFile = path.join(bin, "args");
+    fs.writeFileSync(path.join(bin, "claude"), "#!/bin/sh\n" + (old
+        ? "echo \"error: unknown option '--setting-sources'\" >&2; exit 1\n"
+        : "printf '%s\\n' \"$@\" > '" + argsFile + "'\nexit 0\n"), { mode: 0o755 });
+    // stdin stays open a moment, as Pawmpt keeps it open for replies: closed, the bridge stops the agent
+    const r = spawnSync("/bin/sh", ["-c", '(printf "%s\\n" "$1"; sleep 2) | "$2" "$3"', "sh",
+        JSON.stringify({ pawmpt: "request", prompt: "hi" }), py, path.join(tools, "claude_bridge.py")],
+        { encoding: "utf8", timeout: 20000, env: { PATH: bin + ":/usr/bin:/bin", HOME: empty } });
+    return { r, args: fs.existsSync(argsFile) ? fs.readFileSync(argsFile, "utf8").trim().split("\n") : null };
+};
+let c = fake(false);
+const at = (flag) => c.args ? c.args.indexOf(flag) : -1;
+ok(c.args !== null && c.args[at("--setting-sources") + 1] === "user" && at("--strict-mcp-config") > 0 && c.args[at("--permission-mode") + 1] === "default",
+    "claude bridge: only your own settings, only Pawmpt's MCP server, and the asking mode");
+c = fake(true);
+ok(/too old/.test(c.r.stdout) && !/Traceback/.test(c.r.stderr), "claude bridge: an older Claude Code that refuses them says why");
+ok(/OPENCODE_DISABLE_PROJECT_CONFIG: "true"/.test(service), "opencode: the work folder's own config, plugins and agents are left out");
 console.log(fails ? fails + " failed" : "All good.");
 process.exit(fails ? 1 : 0);

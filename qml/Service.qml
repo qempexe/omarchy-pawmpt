@@ -1261,7 +1261,10 @@ Item {
         rawOut = ""
         errText = ""
         agent.workingDirectory = workDir
-        agent.environment = settings.agent === "opencode" ? ({ OPENCODE_CONFIG_CONTENT: opencodeConfig }) : ({})
+        // the work folder can be a repository you cloned: its opencode.json and .opencode folder
+        // (plugins that run as soon as opencode starts, agents with rules of their own) are left out
+        agent.environment = settings.agent === "opencode"
+            ? ({ OPENCODE_CONFIG_CONTENT: opencodeConfig, OPENCODE_DISABLE_PROJECT_CONFIG: "true" }) : ({})
         // the question is written to stdin once it has started, then stdin is closed (see onStarted)
         agentInput = stdinPrompt ? lastPrompt : ""
         agent.stdinEnabled = true

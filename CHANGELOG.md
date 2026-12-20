@@ -4,6 +4,24 @@ All notable changes to Pawmpt. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [1.1.4] - 2026-12-20
+
+### Security
+
+- A work folder can be a repository you cloned. Its own `.claude` settings could let Claude
+  Code run commands without asking, or run hooks, and its `.mcp.json` could start servers:
+  Claude Code now reads only your own settings, starts only Pawmpt's approval server, and
+  always starts in the mode that asks. A Claude Code too old for that isn't run, and the
+  bubble says to update it.
+- The same for opencode: the work folder's `opencode.json` and `.opencode` folder (plugins
+  that run as soon as opencode starts, and agents with rules of their own) are left out.
+
+### Changed
+
+- The README links to Hex's own page for installing it, instead of a command that pipes
+  a download into a shell.
+- Checked with Omarchy 4.6.
+
 ## [1.1.3] - 2026-11-12
 
 ### Security
@@ -210,6 +228,7 @@ All notable changes to Pawmpt. The format follows
 - ipc for showing, asking, quick actions, voice, characters, skins, things to wear and pals.
 - Checks: `node tools/check.js` and the tests in `tests/`.
 
+[1.1.4]: https://github.com/qempexe/omarchy-pawmpt/compare/v1.1.3...v1.1.4
 [1.1.3]: https://github.com/qempexe/omarchy-pawmpt/compare/v1.1.2...v1.1.3
 [1.1.2]: https://github.com/qempexe/omarchy-pawmpt/compare/v1.1.1...v1.1.2
 [1.1.1]: https://github.com/qempexe/omarchy-pawmpt/compare/v1.1.0...v1.1.1
